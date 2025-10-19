@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Watermark Studio Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f9fb;
+        }
+        .container-card {
+            background-color: white;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            max-width: 90%;
+        }
+        /* Canvas Styling (Used in Creator Tab) */
+        #creatorCanvas {
+            /* Checkerboard background to clearly show transparency */
+            background-image: linear-gradient(45deg, #ccc 25%, transparent 25%), 
+                              linear-gradient(-45deg, #ccc 25%, transparent 25%), 
+                              linear-gradient(45deg, transparent 75%, #ccc 75%), 
+                              linear-gradient(-45deg, transparent 75%, #ccc 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+            
+            border: 2px dashed #cbd5e1;
+            width: 100%;
+            height: auto;
+            max-height: 400px;
+            display: none; 
+            border-radius: 0.5rem;
+            cursor: default;
+        }
+        .eyedropper-active {
+            cursor: crosshair !important;
+        }
+        /* Video Canvas Container */
+        #canvasContainer {
+            width: 100%;
+            /* Maintain video aspect ratio placeholder */
+            aspect-ratio: 16 / 9; 
+            background-color: #333;
+            border-radius: 0.5rem;
+            margin-bottom: 1.5rem;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+        }
+        #videoCanvas {
+            /* Canvas will take the size of its container and be managed by JS */
+            width: 100%;
+            height: 100%;
+            display: none; /* Initially hidden */
+        }
+        .tab-button.active {
+            @apply border-indigo-500 text-indigo-600;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8 flex justify-center items-start min-h-screen">
+
+    <div id="app" class="container-card p-6 md:p-8 rounded-xl w-full lg:w-3/5">
+        <h1 class="text-3xl font-bold text-gray-800 mb-2">Watermark Studio Pro</h1>
+         
+        <!-- Tab Navigation -->
+        <div class="flex border-b border-gray-200 mb-6">
+            <button id="tabCreatorBtn" class="tab-button active py-2 px-4 text-center font-medium transition duration-150 ease-in-out border-b-2 border-transparent">
+                1. Upload Watermark
+            </button>
+            <button id="tabVideoBtn" class="tab-button py-2 px-4 text-center font-medium transition duration-150 ease-in-out border-b-2 border-transparent">
+                2. Upload Video
+            </button>
+        </div>
+
+        <!-- Watermark Creator Tab -->
+        <div id="watermarkCreator" class="tab-content">
+            <h2 class="text-xl font-semibold text-gray-800 mb-4">Transparency & Opacity</h2>
+
+            <!-- File Input -->
+            <div class="mb-6">
+                <label for="fileInput" class="block text-sm font-medium text-gray-700 mb-2">Upload Watermark Image (PNG/JPEG)</label>
+                <input type="file" id="fileInput" accept=".png, .jpeg, .jpg"
+                       class="w-full border-2 border-gray-300 rounded-lg p-3 focus:outline-none focus:border-indigo-500 transition duration-150 ease-in-out cursor-pointer text-sm text-gray-600">
+            </div>
+
+            <div id="creatorControls" class="hidden">
+                <!-- Background Removal Section -->
+                <h3 class="text-lg font-semibold text-gray-700 mb-3 mt-4">Background Removal</h3>
+
+                <div class="space-y-4 mb-6 p-4 bg-gray-50 rounded-lg">
+                    <div class="flex flex-col space-y-3">
+                        <div class="flex items-center space-x-4">
+                            <label for="colorPicker" class="text-sm font-medium text-gray-700 w-1/3">Target Color:</label>
+                            <input type="color" id="colorPicker" value="#ffffff" 
+                                   class="w-full h-10 p-1 border-gray-300 rounded-lg cursor-pointer">
+                        </div>
+                        
+                        <div class="flex space-x-2">
+                            <button id="autoDetectBtn" 
+                                    class="flex-1 py-2 px-3 text-sm rounded-lg bg-gray-200 hover:bg-gray-300 transition text-gray-800 font-medium">
+                                Auto-Detect
+                            </button>
+                            <button id="eyedropperBtn" 
+                                    class="flex-1 py-2 px-3 text-sm rounded-lg bg-indigo-500 hover:bg-indigo-600 transition text-white font-medium">
+                                Use Eyedropper
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Tolerance Slider -->
+                    <div>
+                        <label for="toleranceSlider" class="block text-sm font-medium text-gray-700 mb-2 mt-4">
+                            Tolerance: <span id="toleranceValue" class="font-bold text-indigo-600">5%</span>
+                        </label>
+                        <input type="range" id="toleranceSlider" min="0" max="100" value="5" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer range-lg">
+                        <p class="text-xs text-gray-500 mt-1">Increase this to eliminate the white halo/edges around your logo.</p>
+                    </div>
+                </div>
+
+                <!-- Opacity Section -->
+                <h3 class="text-lg font-semibold text-gray-700 mb-3 mt-4">Global Opacity</h3>
+                <div class="mb-6 p-4 bg-gray-50 rounded-lg">
+                    <label for="opacitySlider" class="block text-sm font-medium text-gray-700 mb-2">
+                        Opacity: <span id="opacityValue" class="font-bold text-indigo-600">100%</span>
+                    </label>
+                    <input type="range" id="opacitySlider" min="0" max="100" value="100" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer range-lg">
+                </div>
+
+                <!-- Preview Area -->
+                <div class="mb-8">
+                    <h3 class="text-lg font-medium text-gray-700 mb-2">Preview</h3>
+                    <canvas id="creatorCanvas"></canvas>
+                </div>
+
+                <!-- Download Button -->
+                <button id="downloadButton" disabled
+                        class="w-full py-3 px-4 rounded-lg shadow-sm text-lg font-medium text-white bg-indigo-600 hover:bg-indigo-700 transition duration-150 ease-in-out disabled:opacity-50 disabled:cursor-not-allowed">
+                    Save 
+                </button>
+            </div>
+        </div>
+
+        <!-- Video Preview Tab -->
+        <div id="videoEditor" class="tab-content hidden">
+            <h2 class="text-xl font-semibold text-gray-800 mb-4">Video Preview & Watermark Placement</h2>
+
+            <div class="mb-6">
+                <label for="videoInput" class="block text-sm font-medium text-gray-700 mb-2">Upload Video File (.mp4, .mov, etc.)</label>
+                <input type="file" id="videoInput" accept="video/*"
+                       class="w-full border-2 border-gray-300 rounded-lg p-3 focus:outline-none focus:border-indigo-500 transition duration-150 ease-in-out cursor-pointer text-sm text-gray-600">
+            </div>
+
+            <!-- Video Player and Watermark Canvas Overlay -->
+            <div id="canvasContainer">
+                <p id="loadingIndicator" class="text-white">Upload a video to begin.</p>
+                <canvas id="videoCanvas"></canvas>
+            </div>
+            
+            <!-- Hidden video element used as a source for the canvas -->
+            <video id="videoSource" controls class="hidden"></video>
+            
+            <p id="videoStatus" class="text-sm text-gray-500 mb-4"></p>
+
+            <div id="videoControls" class="space-y-6 mt-6 p-4 bg-gray-50 rounded-lg">
+                <h3 class="text-lg font-semibold text-gray-700 mb-4">Watermark Settings</h3>
+
+                <!-- Watermark Scale -->
+                <div>
+                    <label for="scaleSlider" class="block text-sm font-medium text-gray-700 mb-2">
+                        Watermark Size (Relative to Video Height): <span id="scaleValue" class="font-bold text-indigo-600">25%</span>
+                    </label>
+                    <input type="range" id="scaleSlider" min="5" max="100" value="25" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer range-lg">
+                </div>
+                
+                <!-- Watermark Opacity (Overlay) -->
+                <div>
+                    <label for="overlayOpacitySlider" class="block text-sm font-medium text-gray-700 mb-2">
+                        Watermark Opacity: <span id="overlayOpacityValue" class="font-bold text-indigo-600">100%</span>
+                    </label>
+                    <input type="range" id="overlayOpacitySlider" min="0" max="100" value="100" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer range-lg">
+                </div>
+
+                <!-- Positioning Buttons -->
+                <div class="mt-6">
+                    <h4 class="text-sm font-medium text-gray-700 mb-2">Watermark Position</h4>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button data-position="tl" class="position-btn py-2 bg-indigo-100 text-indigo-700 rounded-lg hover:bg-indigo-200 transition text-sm">Top Left</button>
+                        <button data-position="tc" class="position-btn py-2 bg-indigo-100 text-indigo-700 rounded-lg hover:bg-indigo-200 transition text-sm">Top Center</button>
+                        <button data-position="tr" class="position-btn py-2 bg-indigo-100 text-indigo-700 rounded-lg hover:bg-indigo-200 transition text-sm">Top Right</button>
+                        
+                        <button data-position="ml" class="position-btn py-2 bg-indigo-100 text-indigo-700 rounded-lg hover:bg-indigo-200 transition text-sm">Mid Left</button>
+                        <button data-position="cc" class="position-btn py-2 bg-indigo-100 text-indigo-700 rounded-lg hover:bg-indigo-200 transition text-sm">Center</button>
+                        <button data-position="mr" class="position-btn py-2 bg-indigo-100 text-indigo-700 rounded-lg hover:bg-indigo-200 transition text-sm">Mid Right</button>
+
+                        <button data-position="bl" class="position-btn py-2 bg-indigo-100 text-indigo-700 rounded-lg hover:bg-indigo-200 transition text-sm">Bottom Left</button>
+                        <button data-position="bc" class="position-btn py-2 bg-indigo-100 text-indigo-700 rounded-lg hover:bg-indigo-200 transition text-sm">Bottom Center</button>
+                        <button data-position="br" class="position-btn py-2 bg-indigo-100 text-indigo-700 rounded-lg hover:bg-indigo-200 transition text-sm">Bottom Right</button>
+                    </div>
+                </div>
+                
+                <!-- RECORD VIDEO BUTTON (Renamed to Process & Save) -->
+                <button id="recordBtn" disabled
+                        class="w-full py-3 px-4 rounded-lg shadow-sm text-lg font-medium text-white bg-green-600 hover:bg-green-700 transition duration-150 ease-in-out disabled:opacity-50 disabled:cursor-not-allowed">
+                    Process & Save Watermarked Video (WebM)
+                </button>
+            </div>
+
+            <div class="mt-8 p-4 text-sm text-yellow-700 bg-yellow-100 rounded-lg border border-yellow-300">
+                <p class="font-bold mb-1">IMPORTANT: Video Processing Format</p>
+                <p>To embed the watermark, the browser must re-encode the video file. This tool outputs the file as a **WebM** (VP8/VP9 codec). It is high-quality, but you may need an external tool to convert it to MP4 if required.</p>
+            </div>
+        </div>
+
+        <!-- Error/Message Box (Shared) -->
+        <div id="messageBox" class="mt-4 p-4 text-sm text-red-700 bg-red-100 rounded-lg hidden" role="alert"></div>
+
+    </div>
+
+    <!-- Firebase SDKs (Included for environment compatibility, not for image/video processing) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Firebase Initialization (Standard setup)
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let app;
+        let db;
+        let auth;
+
+        const initFirebase = async () => {
+            if (!firebaseConfig) return;
+            try {
+                setLogLevel('Debug');
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (error) {
+                console.error("Firebase Auth Error:", error);
+            }
+        };
+        initFirebase();
+
+        // --- GLOBAL UI REFERENCES ---
+        const tabCreatorBtn = document.getElementById('tabCreatorBtn');
+        const tabVideoBtn = document.getElementById('tabVideoBtn');
+        const watermarkCreatorDiv = document.getElementById('watermarkCreator');
+        const videoEditorDiv = document.getElementById('videoEditor');
+        const messageBox = document.getElementById('messageBox');
+        
+        // --- WATERMARK CREATOR REFERENCES ---
+        const fileInput = document.getElementById('fileInput');
+        const opacitySlider = document.getElementById('opacitySlider');
+        const opacityValueSpan = document.getElementById('opacityValue');
+        const colorPicker = document.getElementById('colorPicker');
+        const toleranceSlider = document.getElementById('toleranceSlider');
+        const toleranceValueSpan = document.getElementById('toleranceValue');
+        const creatorCanvas = document.getElementById('creatorCanvas');
+        const downloadButton = document.getElementById('downloadButton');
+        const creatorControlsDiv = document.getElementById('creatorControls');
+        const autoDetectBtn = document.getElementById('autoDetectBtn');
+        const eyedropperBtn = document.getElementById('eyedropperBtn');
+        const ctxCreator = creatorCanvas.getContext('2d');
+        
+        let originalImage = null; 
+        let isEyedropperMode = false;
+        let finalWatermarkDataURL = null; 
+        let wmImage = new Image(); // Watermark image object for video rendering
+
+        // --- VIDEO EDITOR REFERENCES ---
+        const videoInput = document.getElementById('videoInput');
+        const videoSource = document.getElementById('videoSource'); // Hidden video element
+        const videoCanvas = document.getElementById('videoCanvas'); // The visible canvas
+        const ctxVideo = videoCanvas.getContext('2d');
+        const loadingIndicator = document.getElementById('loadingIndicator');
+        const scaleSlider = document.getElementById('scaleSlider');
+        const scaleValueSpan = document.getElementById('scaleValue');
+        const overlayOpacitySlider = document.getElementById('overlayOpacitySlider');
+        const overlayOpacityValueSpan = document.getElementById('overlayOpacityValue');
+        const positionButtons = document.querySelectorAll('.position-btn');
+        const videoStatus = document.getElementById('videoStatus');
+        const recordBtn = document.getElementById('recordBtn'); 
+
+        let animationFrameId = null;
+        
+        // MediaRecorder state
+        let mediaRecorder;
+        let recordedChunks = [];
+        let isRecording = false;
+        
+        // Watermark State (normalized to 0-1 range for easy calculation)
+        let wmState = {
+            scale: 0.25, // 25% of video height
+            opacity: 1.0, 
+            xPercent: 0, // Top Left (0% left)
+            yPercent: 0  // Top Left (0% top)
+        };
+
+
+        /** Utility functions for messages, color conversion and distance **/
+        function showMessage(message, type = 'error') {
+            messageBox.textContent = message;
+            messageBox.className = 'mt-4 p-4 text-sm rounded-lg';
+            if (type === 'error') {
+                messageBox.classList.add('text-red-700', 'bg-red-100', 'border', 'border-red-300');
+            } else if (type === 'info') {
+                messageBox.classList.add('text-blue-700', 'bg-blue-100', 'border', 'border-blue-300');
+            } else if (type === 'success') {
+                messageBox.classList.add('text-green-700', 'bg-green-100', 'border', 'border-green-300');
+            } else if (type === 'warning') {
+                messageBox.classList.add('text-yellow-700', 'bg-yellow-100', 'border', 'border-yellow-300');
+            }
+            messageBox.classList.remove('hidden');
+        }
+
+        function hideMessage() {
+            messageBox.classList.add('hidden');
+        }
+        
+        function hexToRgb(hex) {
+            const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+            return result ? [
+                parseInt(result[1], 16),
+                parseInt(result[2], 16),
+                parseInt(result[3], 16)
+            ] : [0, 0, 0];
+        }
+        
+        function rgbToHex(rgb) {
+            return `#${((1 << 24) + (rgb[0] << 16) + (rgb[1] << 8) + rgb[2]).toString(16).slice(1)}`;
+        }
+
+        function colorDistanceSq(color1, color2) {
+            const dr = color1[0] - color2[0];
+            const dg = color1[1] - color2[1];
+            const db = color1[2] - color2[2];
+            return dr * dr + dg * dg + db * db;
+        }
+
+        // --- WATERMARK CREATOR LOGIC ---
+
+        function getPixelColorFromOriginalImage(x, y) {
+            const tempCanvas = document.createElement('canvas');
+            const tempCtx = tempCanvas.getContext('2d');
+            tempCanvas.width = originalImage.width;
+            tempCanvas.height = originalImage.height;
+            tempCtx.drawImage(originalImage, 0, 0, originalImage.width, originalImage.height);
+            const pixel = tempCtx.getImageData(x, y, 1, 1).data;
+            return [pixel[0], pixel[1], pixel[2]];
+        }
+
+        function applyImageProcessing() {
+            if (!originalImage) return;
+
+            const { width, height } = originalImage;
+            creatorCanvas.width = width;
+            creatorCanvas.height = height;
+
+            ctxCreator.clearRect(0, 0, width, height);
+            ctxCreator.globalAlpha = 1.0; 
+            ctxCreator.drawImage(originalImage, 0, 0, width, height);
+            
+            const imageData = ctxCreator.getImageData(0, 0, width, height);
+            const data = imageData.data;
+            
+            const targetColorRgb = hexToRgb(colorPicker.value);
+            const tolerance = parseFloat(toleranceSlider.value); 
+            toleranceValueSpan.textContent = `${Math.round(tolerance)}%`;
+            
+            const maxDistanceSq = 195075; 
+            const thresholdSq = (tolerance / 100) * (maxDistanceSq * 0.5); 
+
+            for (let i = 0; i < data.length; i += 4) {
+                const r = data[i];
+                const g = data[i + 1];
+                const b = data[i + 2];
+
+                const pixelColor = [r, g, b];
+                const distanceSq = colorDistanceSq(pixelColor, targetColorRgb);
+
+                if (distanceSq <= thresholdSq) {
+                    data[i + 3] = 0; // Alpha to 0
+                    
+                    // Premultiplied alpha optimization
+                    data[i] = 0;
+                    data[i + 1] = 0;
+                    data[i + 2] = 0;
+                }
+            }
+
+            const globalAlpha = parseFloat(opacitySlider.value) / 100;
+            opacityValueSpan.textContent = `${Math.round(globalAlpha * 100)}%`;
+            
+            for (let i = 0; i < data.length; i += 4) {
+                data[i + 3] = data[i + 3] * globalAlpha;
+            }
+
+            ctxCreator.putImageData(imageData, 0, 0); 
+        }
+        
+        function handleImageLoad(img) {
+            originalImage = img;
+            applyImageProcessing(); 
+            creatorControlsDiv.classList.remove('hidden');
+            downloadButton.disabled = false;
+            creatorCanvas.style.display = 'block';
+            showMessage('Image loaded. Now adjust the Fuzziness slider for a clean background removal.', 'info');
+        }
+
+        fileInput.addEventListener('change', (event) => {
+            hideMessage();
+            originalImage = null;
+            downloadButton.disabled = true;
+            creatorControlsDiv.classList.add('hidden');
+            creatorCanvas.style.display = 'none';
+
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => handleImageLoad(img);
+                img.onerror = () => showMessage('Could not load the image file.', 'error');
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        function toggleEyedropperMode() {
+            isEyedropperMode = !isEyedropperMode;
+            if (isEyedropperMode) {
+                creatorCanvas.classList.add('eyedropper-active');
+                eyedropperBtn.textContent = 'Sampling... Click Image!';
+                eyedropperBtn.classList.replace('bg-indigo-500', 'bg-red-500');
+            } else {
+                creatorCanvas.classList.remove('eyedropper-active');
+                eyedropperBtn.textContent = 'Use Eyedropper';
+                eyedropperBtn.classList.replace('bg-red-500', 'bg-indigo-500');
+            }
+        }
+        
+        creatorCanvas.addEventListener('click', (e) => {
+            if (!isEyedropperMode || !originalImage) return;
+            try {
+                const rect = creatorCanvas.getBoundingClientRect();
+                const scaleX = originalImage.width / rect.width;
+                const scaleY = originalImage.height / rect.height;
+                const x = (e.clientX - rect.left) * scaleX;
+                const y = (e.clientY - rect.top) * scaleY;
+                const rgb = getPixelColorFromOriginalImage(x, y);
+                const hex = rgbToHex(rgb);
+                colorPicker.value = hex;
+                applyImageProcessing(); 
+                toggleEyedropperMode();
+                showMessage(`Selected color: ${hex}. Now adjust Fuzziness for a perfect cutout.`, 'info');
+            } catch (error) {
+                showMessage('Error reading pixel color. Try again.', 'error');
+                toggleEyedropperMode();
+            }
+        });
+
+        // Watermark Creator Event Listeners
+        opacitySlider.addEventListener('input', applyImageProcessing);
+        colorPicker.addEventListener('input', applyImageProcessing);
+        toleranceSlider.addEventListener('input', applyImageProcessing);
+        eyedropperBtn.addEventListener('click', toggleEyedropperMode);
+        autoDetectBtn.addEventListener('click', () => {
+             if (!originalImage) { showMessage('Please upload an image first.', 'error'); return; }
+            if (isEyedropperMode) toggleEyedropperMode(); 
+            const rgb = getPixelColorFromOriginalImage(0, 0);
+            const hex = rgbToHex(rgb);
+            colorPicker.value = hex;
+            applyImageProcessing(); 
+            showMessage(`Auto-detected background color: ${hex}. Now adjust Fuzziness between 10-25% for a clean edge.`, 'info');
+        });
+
+        downloadButton.addEventListener('click', () => {
+            applyImageProcessing(); 
+            finalWatermarkDataURL = creatorCanvas.toDataURL('image/png'); // Save URL
+            
+            const link = document.createElement('a');
+            link.href = finalWatermarkDataURL;
+            link.download = `video_watermark_transparent_${Math.round(parseFloat(opacitySlider.value))}.png`;
+
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+
+            // Update the video preview section image object
+            wmImage.src = finalWatermarkDataURL; 
+
+            showMessage('Download successful! Watermark PNG is also loaded for video preview.', 'info');
+        });
+
+
+        // --- VIDEO EDITOR LOGIC (Recording/Processing) ---
+
+        function startProcessing() {
+            if (!videoSource.src) {
+                showMessage('Please upload a video file first.', 'error');
+                return;
+            }
+            if (!wmImage.src) {
+                showMessage('Please create or load a watermark in the first tab first.', 'error');
+                return;
+            }
+            if (isRecording) return;
+            
+            try {
+                // Ensure video is at the start and ready to play for full capture
+                videoSource.currentTime = 0;
+
+                // Capture stream from the canvas
+                const stream = videoCanvas.captureStream(30); // 30 FPS processing rate
+                
+                // Initialize MediaRecorder for WebM (vp8/vp9 is a standard and safe codec)
+                mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm; codecs=vp8' });
+                recordedChunks = [];
+                
+                mediaRecorder.ondataavailable = (event) => {
+                    if (event.data.size > 0) {
+                        recordedChunks.push(event.data);
+                    }
+                };
+
+                mediaRecorder.onstop = () => {
+                    isRecording = false;
+                    recordBtn.textContent = 'Process & Save Watermarked Video (WebM)';
+                    recordBtn.classList.replace('bg-red-600', 'bg-green-600');
+                    recordBtn.disabled = false;
+                    
+                    // Create the Blob and download
+                    const blob = new Blob(recordedChunks, { type: 'video/webm' });
+                    const url = URL.createObjectURL(blob);
+                    
+                    const a = document.createElement('a');
+                    a.style.display = 'none';
+                    a.href = url;
+                    a.download = `watermarked_video_${Date.now()}.webm`;
+                    document.body.appendChild(a);
+                    a.click();
+                    
+                    URL.revokeObjectURL(url);
+                    showMessage('Processing finished and WebM video downloaded successfully!', 'success');
+                };
+
+                // Start video playback and recorder
+                videoSource.play().catch(e => console.error("Video playback failed:", e));
+                mediaRecorder.start();
+                isRecording = true;
+                
+                recordBtn.textContent = 'Stop Processing & Download WebM Now';
+                recordBtn.classList.replace('bg-green-600', 'bg-red-600');
+                showMessage('Processing started! Video is playing and being encoded. It will download automatically when finished.', 'warning');
+
+            } catch (error) {
+                showMessage(`Error starting video processing: ${error.name}. The browser may not support canvas stream capture.`, 'error');
+                console.error('MediaRecorder error:', error);
+            }
+        }
+
+        function stopProcessing() {
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                mediaRecorder.stop();
+                // Pause the video immediately so it doesn't continue playing in the background
+                videoSource.pause(); 
+                showMessage('Processing manually stopped... Preparing file for download.', 'info');
+            }
+        }
+
+        // --- Video Event Listeners ---
+        
+        // Auto-stop when video reaches the end
+        videoSource.addEventListener('ended', () => {
+            if (isRecording) {
+                // Video finished playing, stop the encoding process
+                stopProcessing();
+            }
+        });
+        
+        recordBtn.addEventListener('click', () => {
+            if (isRecording) {
+                stopProcessing();
+            } else {
+                startProcessing();
+            }
+        });
+
+        // --- VIDEO EDITOR LOGIC (Drawing Loop) ---
+
+        function drawVideoFrame() {
+            // If the video is playing or we are actively recording, we must draw
+            if (videoSource.paused && !isRecording && !videoSource.ended) {
+                // If paused and not recording, keep the current frame drawn and exit.
+                return; 
+            }
+            
+            // Only stop loop if paused AND ended/not loaded
+            if (videoSource.paused && videoSource.ended && !isRecording) {
+                if (animationFrameId) cancelAnimationFrame(animationFrameId);
+                animationFrameId = null;
+                return;
+            }
+
+            const videoWidth = videoSource.videoWidth;
+            const videoHeight = videoSource.videoHeight;
+
+            if (videoWidth === 0 || videoHeight === 0) {
+                 animationFrameId = requestAnimationFrame(drawVideoFrame);
+                 return;
+            }
+
+            // Set canvas size to match the video resolution for accurate drawing
+            videoCanvas.width = videoWidth;
+            videoCanvas.height = videoHeight;
+
+            // 1. Draw the current video frame
+            ctxVideo.drawImage(videoSource, 0, 0, videoWidth, videoHeight);
+
+            // 2. Draw the watermark if loaded
+            if (wmImage.complete && wmImage.naturalWidth > 0) {
+                
+                const desiredWmHeight = videoHeight * wmState.scale;
+                const aspectRatio = wmImage.naturalWidth / wmImage.naturalHeight;
+                const desiredWmWidth = desiredWmHeight * aspectRatio; 
+
+                const xPos = (videoWidth - desiredWmWidth) * wmState.xPercent;
+                const yPos = (videoHeight - desiredWmHeight) * wmState.yPercent;
+
+                // Apply watermark opacity
+                ctxVideo.globalAlpha = wmState.opacity;
+
+                // Draw the watermark with calculated width and height
+                ctxVideo.drawImage(wmImage, xPos, yPos, desiredWmWidth, desiredWmHeight);
+
+                // Reset global alpha for the next frame
+                ctxVideo.globalAlpha = 1.0;
+            }
+
+            // Request next frame
+            animationFrameId = requestAnimationFrame(drawVideoFrame);
+        }
+
+        function startVideoLoop() {
+            if (animationFrameId) {
+                cancelAnimationFrame(animationFrameId);
+            }
+            if (videoSource.readyState >= 2) { 
+                videoCanvas.style.display = 'block';
+                loadingIndicator.style.display = 'none';
+                // Only play if not actively recording (recording controls playback)
+                if (!isRecording) {
+                    videoSource.play().catch(e => console.error("Video playback failed:", e));
+                }
+                animationFrameId = requestAnimationFrame(drawVideoFrame);
+                recordBtn.disabled = false;
+            } else {
+                 videoStatus.textContent = "Waiting for video data...";
+            }
+        }
+
+        function stopVideoLoop() {
+            if (animationFrameId) {
+                cancelAnimationFrame(animationFrameId);
+                animationFrameId = null;
+            }
+        }
+
+        // Handle video file upload
+        videoInput.addEventListener('change', (event) => {
+            stopVideoLoop();
+            
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const fileURL = URL.createObjectURL(file);
+            videoSource.src = fileURL;
+            videoSource.load();
+            videoCanvas.style.display = 'none';
+            loadingIndicator.textContent = "Loading video...";
+            loadingIndicator.style.display = 'block';
+            videoSource.muted = true; // Mute preview so recording doesn't cause echo
+
+            videoSource.onloadedmetadata = () => {
+                let statusMessage = `Video loaded (${videoSource.videoWidth}x${videoSource.videoHeight}).`;
+                if (!wmImage.src) {
+                     statusMessage += ' Watermark is missing. Please create or load one in the first tab.';
+                }
+                videoStatus.textContent = statusMessage;
+                startVideoLoop();
+            };
+            
+            videoSource.onerror = () => {
+                videoStatus.textContent = 'Error loading video file. Please check the file format.';
+                videoCanvas.style.display = 'none';
+                loadingIndicator.style.display = 'block';
+                loadingIndicator.textContent = "Upload a video to begin.";
+                recordBtn.disabled = true;
+            };
+        });
+
+        // Watermark Controls update state and re-render
+        function updateWatermarkState() {
+            wmState.scale = parseFloat(scaleSlider.value) / 100;
+            wmState.opacity = parseFloat(overlayOpacitySlider.value) / 100;
+
+            scaleValueSpan.textContent = `${Math.round(wmState.scale * 100)}%`;
+            overlayOpacityValueSpan.textContent = `${Math.round(wmState.opacity * 100)}%`;
+        }
+
+        scaleSlider.addEventListener('input', updateWatermarkState);
+        overlayOpacitySlider.addEventListener('input', updateWatermarkState);
+
+        positionButtons.forEach(button => {
+            button.addEventListener('click', (e) => {
+                if (!wmImage.src) {
+                    showMessage('Watermark is not loaded. Please create or load one first.', 'error');
+                    return;
+                }
+                const position = e.target.dataset.position;
+
+                switch (position) {
+                    // Top Row
+                    case 'tl': wmState.xPercent = 0; wmState.yPercent = 0; break;
+                    case 'tc': wmState.xPercent = 0.5; wmState.yPercent = 0; break;
+                    case 'tr': wmState.xPercent = 1; wmState.yPercent = 0; break;
+                    
+                    // Middle Row
+                    case 'ml': wmState.xPercent = 0; wmState.yPercent = 0.5; break;
+                    case 'cc': wmState.xPercent = 0.5; wmState.yPercent = 0.5; break;
+                    case 'mr': wmState.xPercent = 1; wmState.yPercent = 0.5; break;
+
+                    // Bottom Row
+                    case 'bl': wmState.xPercent = 0; wmState.yPercent = 1; break;
+                    case 'bc': wmState.xPercent = 0.5; wmState.yPercent = 1; break;
+                    case 'br': wmState.xPercent = 1; wmState.yPercent = 1; break;
+                }
+                
+                showMessage(`Watermark set to ${e.target.textContent}.`, 'info');
+            });
+        });
+
+
+        // --- TAB SWITCHING LOGIC ---
+        function switchTab(activeTab) {
+            tabCreatorBtn.classList.remove('active');
+            tabVideoBtn.classList.remove('active');
+            watermarkCreatorDiv.classList.add('hidden');
+            videoEditorDiv.classList.add('hidden');
+            hideMessage();
+
+            if (isRecording) {
+                showMessage('Please stop the current video processing before switching tabs.', 'error');
+                return;
+            }
+
+            if (activeTab === 'creator') {
+                tabCreatorBtn.classList.add('active');
+                watermarkCreatorDiv.classList.remove('hidden');
+                videoSource.pause(); // Pause video when leaving tab
+                stopVideoLoop(); // Stop video loop when switching away
+            } else {
+                tabVideoBtn.classList.add('active');
+                videoEditorDiv.classList.remove('hidden');
+                
+                // Restart video loop if video is loaded
+                if (videoSource.src) {
+                    videoSource.play().catch(e => console.error("Video playback failed on tab switch:", e));
+                    startVideoLoop();
+                }
+
+                if (!wmImage.src) {
+                    videoStatus.textContent = 'Watermark not yet created. Go to "Create Watermark" tab first.';
+                    videoStatus.classList.add('text-red-500');
+                    recordBtn.disabled = true;
+                } else {
+                    videoStatus.classList.remove('text-red-500');
+                    if (videoSource.src) {
+                        recordBtn.disabled = false;
+                    }
+                }
+            }
+        }
+
+        tabCreatorBtn.addEventListener('click', () => switchTab('creator'));
+        tabVideoBtn.addEventListener('click', () => switchTab('video'));
+
+        window.onload = () => {
+             // Default to creator tab
+             switchTab('creator');
+             // Initialize hidden video source for controls
+             videoSource.loop = true;
+             videoSource.controls = false; 
+             updateWatermarkState(); // Initialize slider values
+        }
+
+    </script>
+
+</body>
+</html>
